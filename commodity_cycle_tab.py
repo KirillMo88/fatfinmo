@@ -209,6 +209,7 @@ def render_commodity_cycle_tab(api_key: str | None) -> None:
         history,
         data["term_history"],
         data.get("term_diagnostics", pd.DataFrame()),
+        data.get("cftc_history", {}),
     )
 
     _render_ppi_led_etf(data.get("ppi_led_table", pd.DataFrame()), data.get("ppi_led_as_of"), data.get("ppi_led_status", {}))
@@ -322,6 +323,7 @@ def _render_market_section(
     history: pd.DataFrame,
     term_history: pd.DataFrame,
     term_diagnostics: pd.DataFrame,
+    cftc_history: dict[str, pd.DataFrame],
 ) -> None:
     with st.container(key="commodity-cycle-sector-dashboard"):
         st.markdown("#### Sector dashboard")
