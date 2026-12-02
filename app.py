@@ -2861,8 +2861,11 @@ def _render_global_m2_market_52w_chart(frame: pd.DataFrame, full_frame: pd.DataF
     assets = {
         "SPX": ("Yahoo", "^GSPC", "#38bdf8"),
         "NDX": ("Yahoo", "^NDX", "#38bdf8"),
-        "GOLD": ("TradingView", "XAUUSD", "#38bdf8"),
-        "BTC": ("TradingView", "BTCUSD", "#38bdf8"),
+        # Use the canonical Yahoo series here.  The unqualified TradingView
+        # symbols (XAUUSD/BTCUSD) are not valid MCP symbols and return empty
+        # frames, which made these selector views appear unavailable.
+        "GOLD": ("Yahoo", "GC=F", "#38bdf8"),
+        "BTC": ("Yahoo", "BTC-USD", "#38bdf8"),
     }
     source, symbol, asset_color = assets[selected_asset]
     try:
