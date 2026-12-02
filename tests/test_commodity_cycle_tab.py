@@ -7,6 +7,7 @@ from commodity_cycle_tab import (
     _commodity_confirmation_frames,
     _commodity_numeric_formatters,
     _curve_scatter_marker,
+    _build_asset_price_momentum_figure,
     _price_momentum_series,
     _raw_curve_state_style,
     _return_gradient_styles,
@@ -91,3 +92,24 @@ def test_asset_price_momentum_uses_the_selected_weekly_horizon():
     assert six_month.iloc[26] == 26.0
     assert twelve_month.iloc[52] == 52.0
     assert _price_momentum_series(prices, "2M").empty
+
+
+def test_asset_history_figure_includes_five_year_cftc_cot_panel():
+    dates = pd.date_range("2021-01-01", periods=300, freq="W-FRI")
+    prices = pd.Series(100.0 + pd.Series(range(len(dates))).to_numpy(), index=dates)
+    cftc = pd.DataFrame(
+        {
+            "Date": dates[::4],
+            "5Y Percentile": pd.Series(range(len(dates[::4])), dtype="float64").mod(100),
+        }
+    )
+
+    figure = _build_asset_price_momentum_figure("WTI", prices, "6M", "5Y", cftc)
+
+    assert figure is not None
+    assert len(figure.data) == 3
+    assert figure.data[-1].name == "5Y CFTC COT percentile"
+    assert [annotation.text for annotation in figure.layout.annotations] == [
+        "Price", "6M price momentum", "5Y CFTC COT"
+    ]
+    assert figure.layout.yaxis3.range == (0, 100)

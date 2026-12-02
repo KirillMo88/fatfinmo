@@ -78,7 +78,7 @@ def load_commodity_cycle_snapshot(api_key: str | None, refresh_nonce: int = 0) -
     prices, price_status = load_monthly_prices()
     performance_prices, performance_status, performance_source = load_tradingview_performance_prices(prices)
     term_history, term_current, term_diagnostics = load_commodity_term_structure()
-    cftc, cftc_status = load_cftc_snapshot()
+    cftc, cftc_status, cftc_history = load_cftc_snapshot(include_history=True)
     history, capex, term_history_rt = build_commodity_cycle_history(fred, prices, term_history)
     ppiaco = fred.get("PPIACO", pd.Series(dtype=float)) if isinstance(fred, pd.DataFrame) else pd.Series(dtype=float)
     ppi_led_table = pd.DataFrame()
@@ -114,6 +114,7 @@ def load_commodity_cycle_snapshot(api_key: str | None, refresh_nonce: int = 0) -
         "performance_prices": performance_prices, "performance_status": performance_status,
         "performance_source": performance_source,
         "term_history": term_history_rt, "term_current": term_current, "term_diagnostics": term_diagnostics, "cftc": cftc,
+        "cftc_history": cftc_history,
         "cftc_status": cftc_status, "history": history, "capex": capex,
         "ppi_led_table": ppi_led_table, "ppi_led_as_of": ppi_led_as_of,
         "ppi_led_status": ppi_led_status,
@@ -403,6 +404,7 @@ def _render_market_section(
                     performance_prices.get(asset, pd.Series(dtype=float)),
                     momentum_period,
                     selected_range,
+                    cftc_history.get(asset, pd.DataFrame()),
                 )
     if not capex.empty:
         _render_capex_intensity_chart(capex, history, selected_range)
@@ -495,12 +497,26 @@ def _render_asset_price_momentum(
     prices: pd.Series,
     period: str,
     selected_range: str,
+    cftc_history: pd.DataFrame | None = None,
 ) -> None:
-    values = pd.to_numeric(prices, errors="coerce").dropna().sort_index()
-    if values.empty:
+    fig = _build_asset_price_momentum_figure(asset, prices, period, selected_range, cftc_history)
+    if fig is None:
         st.markdown(f"**{asset}**")
         st.info("No price history available.")
         return
+    st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
+
+
+def _build_asset_price_momentum_figure(
+    asset: str,
+    prices: pd.Series,
+    period: str,
+    selected_range: str,
+    cftc_history: pd.DataFrame | None = None,
+) -> go.Figure | None:
+    values = pd.to_numeric(prices, errors="coerce").dropna().sort_index()
+    if values.empty:
+        return None
     dates = pd.to_datetime(values.index, errors="coerce", utc=True).tz_localize(None).normalize()
     values.index = dates
     values = values.loc[~values.index.isna()].groupby(level=0).last().sort_index()
@@ -508,20 +524,43 @@ def _render_asset_price_momentum(
     momentum = _price_momentum_series(values, period)
     visible_price = _slice_range(weekly.to_frame("Price"), selected_range)["Price"]
     visible_momentum = _slice_range(momentum.to_frame("Momentum"), selected_range)["Momentum"]
+    cot = cftc_history.copy() if isinstance(cftc_history, pd.DataFrame) else pd.DataFrame()
+    if not cot.empty:
+        cot["Date"] = pd.to_datetime(cot["Date"], errors="coerce")
+        cot["5Y Percentile"] = pd.to_numeric(cot["5Y Percentile"], errors="coerce")
+        cot = cot.dropna(subset=["Date", "5Y Percentile"]).sort_values("Date").set_index("Date")
+        cot = cot.loc[~cot.index.duplicated(keep="last")]
+        if not cot.empty and selected_range != "MAX":
+            cutoff = visible_price.index.max() - pd.DateOffset(years=TIME_RANGE_YEARS.get(selected_range, 10))
+            cot = cot.loc[(cot.index >= cutoff) & (cot.index <= visible_price.index.max())]
 
-    fig = make_subplots(rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.08,
-                        row_heights=[0.62, 0.38], subplot_titles=("Price", f"{period} price momentum"))
+    fig = make_subplots(rows=3, cols=1, shared_xaxes=True, vertical_spacing=0.08,
+                        row_heights=[0.48, 0.29, 0.23],
+                        subplot_titles=("Price", f"{period} price momentum", "5Y CFTC COT"))
     fig.add_trace(go.Scatter(x=visible_price.index, y=visible_price, name=f"{asset} price",
                              line=dict(color="#38bdf8", width=1.6), showlegend=False), row=1, col=1)
     fig.add_trace(go.Scatter(x=visible_momentum.index, y=visible_momentum, name=f"{period} return",
                              line=dict(color="#c084fc", width=1.6), showlegend=False,
                              connectgaps=False), row=2, col=1)
     fig.add_hline(y=0, line_dash="dot", line_color="#64748b", row=2, col=1)
-    fig.update_layout(template="plotly_dark", height=350, title=dict(text=asset, x=0.02, xanchor="left"),
+    if not cot.empty:
+        fig.add_trace(go.Scatter(
+            x=cot.index,
+            y=cot["5Y Percentile"],
+            name="5Y CFTC COT percentile",
+            line=dict(color="#f59e0b", width=1.5),
+            showlegend=False,
+            connectgaps=False,
+            hovertemplate="Week: %{x|%Y-%m-%d}<br>5Y CFTC COT: %{y:.0f}<extra></extra>",
+        ), row=3, col=1)
+    fig.add_hline(y=75, line_dash="dot", line_color="#f59e0b", row=3, col=1)
+    fig.add_hline(y=25, line_dash="dot", line_color="#38bdf8", row=3, col=1)
+    fig.update_layout(template="plotly_dark", height=460, title=dict(text=asset, x=0.02, xanchor="left"),
                       margin=dict(l=35, r=12, t=45, b=25), showlegend=False)
     fig.update_yaxes(title_text="Price", row=1, col=1)
     fig.update_yaxes(title_text="Return (%)", row=2, col=1)
-    st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
+    fig.update_yaxes(title_text="Percentile", range=[0, 100], row=3, col=1)
+    return fig
 
 
 def _render_ppi_cpi_roc_chart(history: pd.DataFrame, selected_range: str) -> None:

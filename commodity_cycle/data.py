@@ -673,7 +673,26 @@ def cftc_snapshot_from_master(
     return out
 
 
-def load_cftc_snapshot() -> tuple[dict[str, dict[str, Any]], dict[str, str]]:
+def _cftc_5y_percentile_histories(master: pd.DataFrame) -> dict[str, pd.DataFrame]:
+    """Return the Managed Money 5Y COT percentile history by commodity."""
+    histories: dict[str, pd.DataFrame] = {}
+    for asset, canonical_asset in CFTC_ASSET_MAP.items():
+        series = cftc_asset_series(master, canonical_asset, "Managed Money")
+        if series.empty or "NetPctOI_5Y_Percentile" not in series:
+            continue
+        history = pd.DataFrame(
+            {
+                "Date": pd.to_datetime(series["Date"], errors="coerce"),
+                "5Y Percentile": pd.to_numeric(series["NetPctOI_5Y_Percentile"], errors="coerce"),
+            }
+        ).dropna(subset=["Date"]).sort_values("Date")
+        history = history.dropna(subset=["5Y Percentile"])
+        if not history.empty:
+            histories[asset] = history.loc[~history["Date"].duplicated(keep="last")].reset_index(drop=True)
+    return histories
+
+
+def load_cftc_snapshot(*, include_history: bool = False) -> tuple[dict[str, dict[str, Any]], dict[str, str]] | tuple[dict[str, dict[str, Any]], dict[str, str], dict[str, pd.DataFrame]]:
     """Consume the existing positioning store/service without creating another pipeline."""
     try:
         result = load_positioning_data(force_update=False)
@@ -683,8 +702,12 @@ def load_cftc_snapshot() -> tuple[dict[str, dict[str, Any]], dict[str, str]]:
         source_freshness = cftc_latest_status(master, "Disaggregated").get("status", "DATA UNAVAILABLE")
         out = cftc_snapshot_from_master(master, source_error=source_error)
         status = {"CFTC": source_freshness if out else "MISSING"}
+        if include_history:
+            return out, status, _cftc_5y_percentile_histories(master)
         return out, status
     except Exception as exc:
+        if include_history:
+            return {}, {"CFTC": f"FAILED: {exc}"}, {}
         return {}, {"CFTC": f"FAILED: {exc}"}
 
 
