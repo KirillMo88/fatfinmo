@@ -44,6 +44,12 @@ PRICE_TICKERS = {
     "Wheat": "ZW=F",
     "Soybeans": "ZS=F",
 }
+PRECIOUS_METAL_TICKERS = {
+    "GOLD": "GC=F",
+    "SILVER": "SI=F",
+    "PLATINUM": "PL=F",
+}
+ALL_PRICE_TICKERS = {**PRICE_TICKERS, **PRECIOUS_METAL_TICKERS}
 PERFORMANCE_TV_SYMBOLS = {
     "WTI": "NYMEX:CL1!",
     "Natural Gas": "NYMEX:NG1!",
@@ -53,8 +59,12 @@ PERFORMANCE_TV_SYMBOLS = {
     "Corn": "CBOT:ZC1!",
     "Wheat": "CBOT:ZW1!",
     "Soybeans": "CBOT:ZS1!",
+    "GOLD": "COMEX:GC1!",
+    "SILVER": "COMEX:SI1!",
+    "PLATINUM": "NYMEX:PL1!",
 }
 CFTC_ASSET_MAP = {
+    "GOLD": "GOLD", "SILVER": "SILVER", "PLATINUM": "PLATINUM",
     "WTI": "WTI", "Natural Gas": "Natural Gas", "RBOB": "RBOB",
     "Copper": "Copper", "Aluminum": "Aluminum", "Corn": "Corn",
     "Wheat": "Wheat", "Soybeans": "Soybeans",
@@ -501,10 +511,10 @@ def load_monthly_prices() -> tuple[pd.DataFrame, dict[str, str]]:
     try:
         import yfinance as yf
     except Exception as exc:
-        return pd.DataFrame(), {asset: f"FAILED: yfinance unavailable ({exc})" for asset in PRICE_TICKERS}
+        return pd.DataFrame(), {asset: f"FAILED: yfinance unavailable ({exc})" for asset in ALL_PRICE_TICKERS}
     frames: list[pd.Series] = []
     status: dict[str, str] = {}
-    for asset, ticker in PRICE_TICKERS.items():
+    for asset, ticker in ALL_PRICE_TICKERS.items():
         try:
             frame = yf.download(ticker, period="max", interval="1d", auto_adjust=False, progress=False, threads=False)
             if frame is None or frame.empty:
@@ -588,14 +598,14 @@ def load_tradingview_performance_prices(
             source[asset] = "Yahoo Finance"
             age_days = (pd.Timestamp.now().normalize() - yahoo.index[-1].normalize()).days
             freshness = "STALE" if age_days > 7 else "CURRENT"
-            ticker = PRICE_TICKERS[asset]
+            ticker = ALL_PRICE_TICKERS[asset]
             status[asset] = (
                 f"{freshness}: {yahoo.index[-1].date().isoformat()} via Yahoo Finance fallback ({ticker}); "
                 f"TradingView unavailable: {tv_error}"
             )
         else:
             source[asset] = "N/A"
-            status[asset] = f"MISSING: TradingView ({tv_error}); Yahoo Finance ({PRICE_TICKERS[asset]}) also unavailable"
+            status[asset] = f"MISSING: TradingView ({tv_error}); Yahoo Finance ({ALL_PRICE_TICKERS[asset]}) also unavailable"
     prices = pd.concat(frames, axis=1).sort_index() if frames else pd.DataFrame()
     return prices, status, source
 

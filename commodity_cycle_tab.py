@@ -10,6 +10,7 @@ from time_ranges import STANDARD_TIME_RANGE_OPTIONS, TIME_RANGE_YEARS, normalize
 from plotly.subplots import make_subplots
 
 from commodity_cycle.data import (
+    PRECIOUS_METAL_TICKERS,
     FRED_SERIES,
     PRICE_TICKERS,
     build_commodity_cycle_history,
@@ -397,9 +398,10 @@ def _render_market_section(
         fig.add_hline(y=25, line_dash="dot", line_color="#38bdf8")
         st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
     st.markdown("#### Commodity price and momentum history")
-    for row_start in range(0, len(PRICE_TICKERS), 3):
+    chart_assets = [*PRECIOUS_METAL_TICKERS, *PRICE_TICKERS]
+    for row_start in range(0, len(chart_assets), 3):
         columns = st.columns(3)
-        for column, asset in zip(columns, list(PRICE_TICKERS)[row_start:row_start + 3]):
+        for column, asset in zip(columns, chart_assets[row_start:row_start + 3]):
             with column:
                 _render_asset_price_momentum(
                     asset,
