@@ -48,7 +48,9 @@ ASSETS = (
     ("GOLD", "GC=F", "Yahoo Finance"),
     ("BTC", "BTC-USD", "Yahoo Finance"),
     ("DXY", "DX-Y.NYB", "Yahoo Finance"),
+    ("TLT", "TLT", "Yahoo Finance"),
     ("WTI", "CL=F", "Yahoo Finance"),
+    ("HG1", "HG=F", "Yahoo Finance"),
 )
 
 RISK_MARKET = (
